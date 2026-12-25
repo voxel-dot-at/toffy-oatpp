@@ -171,7 +171,25 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
+      # The artifact API version is host-dependent, and the choice is inline rather than
+      # wrapped: on the self-hosted Forgejo runner @v4 reports `failure` and delivers 0
+      # files while @v3 works, and GitHub has shut @v3 down. Measured in toffy's CI, and
+      # re-measured here when this job failed on exactly that step; putting the same guard
+      # inside a composite action does not work either (its guarded inner steps are not
+      # evaluated the way workflow-level steps are here), so each version appears once,
+      # guarded by a workflow-level `if:` that this instance demonstrably honors.
+      - name: Upload staged toffy (v4, GitHub)
+        if: github.server_url == 'https://github.com'
+        uses: actions/upload-artifact@v4
+        with:
+          name: toffy-stage
+          path: ${{ runner.temp }}/toffy-stage
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload staged toffy (v3, self-hosted Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/upload-artifact@v3
         with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
@@ -207,10 +225,32 @@ jobs:
           # repository, on the way to the tag that fixed it (P1-4).
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - name: Download staged toffy (v4, GitHub)
+        if: github.server_url == 'https://github.com'
+        uses: actions/download-artifact@v4
         with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
+
+      - name: Download staged toffy (v3, self-hosted Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: actions/download-artifact@v3
+        with:
+          name: toffy-stage
+          path: ${{ runner.temp }}/toffy-stage
+
+      # Asserted rather than assumed: the actions do not fail when nothing arrives, and the
+      # symptom three steps later is a find_package() error naming a version mismatch — a
+      # packaging story for a file-transfer defect.
+      - name: The staged toffy actually arrived
+        run: |
+          set -uo pipefail
+          d="${RUNNER_TEMP}/toffy-stage"
+          if [ ! -d "$d" ] || [ -z "$(ls -A "$d" 2>/dev/null)" ]; then
+            echo "::error::toffy-stage is empty or missing at $d — look at the upload step in"                  "stage-toffy, not at the configure that is about to fail reading this."
+            exit 1
+          fi
+          ls "$d"/lib/libtoffy.so* | sed 's/^/  /'
 
       - name: Install dependencies
         # Same list as the staging job, for the same reason: no `libboost-all-dev`,
@@ -418,9 +458,17 @@ jobs:
           fi
           echo "link surface unchanged"
 
-      - name: Upload logs on failure
-        if: failure()
+      - name: Upload logs on failure (v4, GitHub)
+        if: failure() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
+          path: /tmp/*.log
+          if-no-files-found: ignore
+
+      - name: Upload logs on failure (v3, self-hosted Forgejo)
+        if: failure() && github.server_url != 'https://github.com'
+        uses: actions/upload-artifact@v3
         with:
           name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
           path: /tmp/*.log
