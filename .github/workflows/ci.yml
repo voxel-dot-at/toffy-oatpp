@@ -28,11 +28,17 @@ name: CI
 #     nothing else;
 #   * runtime behaviour of any kind — the web api needs a player, and the player
 #     historically wanted a camera;
-#   * `tests/` and `app/`. They are not built here (`BUILD_TESTS` stays at its
-#     default OFF) because nobody has measured that they run headless, and a CI step
-#     that passes because it skipped the thing it was named after is the failure
-#     mode this repository keeps writing down. Wiring them up is a change with a
-#     measurement in it, not a flag flipped.
+#   * `tests/` and `app/`. The claim that used to live here was that they were "not
+#     built here (`BUILD_TESTS` stays at its default OFF)". Neither half of that was
+#     true: `BUILD_TESTS` was read by nothing in the tree, so `tests/` was configured
+#     and built in every cell, and `app/` likewise under `ENABLE_CLIENT`'s default ON.
+#     What was genuinely absent was any runner for the result — `add_test()` did not
+#     exist, so `ctest` printed "No tests were found!!!" and **exited 0**. Cells were
+#     compiling the suite and throwing the outcome away.
+#     P1-14 made `BUILD_TESTS` decide something (defaulting ON, the behaviour it always
+#     had) and registered the test, so the `Run the test suite` step below is now the
+#     measurement that comment asked for. It counts first and refuses zero, because the
+#     exit code of an empty suite is not a failure and cannot be trusted to be one.
 #
 # Toolchain: `ubuntu-24.04`, pinned, not `-latest`, and the distro CMake (3.8 on
 # 22.04 → 3.28 here) rather than a 4.x. Same contract as toffy: the deployment
@@ -314,8 +320,66 @@ jobs:
               | head -20 | sed 's/^/::error::/'
             exit "$rc"
           fi
-          sudo cmake --install build --prefix "$RUNNER_TEMP/inst"
-          ls "$RUNNER_TEMP/inst"/lib/libtoffy_oatpp.so*
+          # Installed into the *same* prefix as the staged toffy, not a private one. Two
+          # reasons, and they are the same reason: it is the shape that ships (toffy,
+          # toffy_oatpp and the application share a prefix on the target), and `$ORIGIN`
+          # — the mechanism P1-15 relies on — only means anything in that shape. With a
+          # split prefix the installed library has to find libtoffy somewhere else, and
+          # the honest answer to "where" becomes whatever /usr/local/lib happens to
+          # contain, which is precisely the silent wrong-library binding the fix was for.
+          sudo cmake --install build --prefix "$RUNNER_TEMP/toffy-stage"
+          ls "$RUNNER_TEMP/toffy-stage"/lib/libtoffy_oatpp.so*
+
+      - name: The installed library finds its own dependencies
+        # P1-15's gate, landed with the fix rather than after it. A `DT_RUNPATH` on an
+        # executable does not apply to a dependency's dependency, so this cannot be
+        # repaired downstream and has to be asserted here.
+        #
+        # Both halves are needed. Checking only that the RUNPATH field exists would pass
+        # on a runpath pointing somewhere useless; checking only `ldd` would pass on a
+        # machine that happens to have everything on the default search path — which is
+        # how the original defect looked healthy for months, resolving libtoffy.so.2 from
+        # /usr/local/lib while installed next to a different one.
+        run: |
+          set -uo pipefail
+          lib=$(ls "$RUNNER_TEMP/toffy-stage"/lib/libtoffy_oatpp.so.* | grep -v '\.so$' | head -1)
+          # awk, bracket-separated, and an alternation rather than a class. The first
+          # version of this line was a sed with `R\(UN\|P\)ATH`, which GNU sed rejected
+          # outright ("unknown option to `s'") — and because the substitution produced
+          # nothing either way, the gate would have reported "no $ORIGIN" on every run
+          # forever. `/R[UP]ATH/` is the other trap in the same spot: that is a character
+          # class, so it matches "RUATH" and "RPATH" and never matches RUNPATH.
+          rp=$(readelf -d "$lib" | awk -F'[][]' '/RUNPATH|RPATH/ {print $2; exit}')
+          echo "RUNPATH: ${rp:-<none>}"
+          case "${rp:-}" in
+            *'$ORIGIN'*) ;;
+            *) echo '::error::installed libtoffy_oatpp carries no $ORIGIN runpath.' \
+                 'A consumer cannot fix this from its own rpath — DT_RUNPATH does not' \
+                 'apply to the dependencies of its dependencies.'; exit 1 ;;
+          esac
+          miss=$(env -u LD_LIBRARY_PATH ldd "$lib" 2>/dev/null | grep -c 'not found' || true)
+          echo "unresolved with an empty environment: ${miss:-0}"
+          if [ "${miss:-1}" -ne 0 ]; then
+            env -u LD_LIBRARY_PATH ldd "$lib" | grep 'not found' | sed 's/^/::error::/'
+            exit 1
+          fi
+
+      - name: Run the test suite
+        # Counted, because ctest exits **0** when nothing is registered (measured on
+        # ctest 3.28: "No tests were found!!!", rc 0). An unguarded `ctest` step in this
+        # repository would therefore have been green from the day the test binary first
+        # compiled, which is exactly the vacancy P1-14 was written about.
+        run: |
+          set -uo pipefail
+          n=$(ctest --test-dir build -N 2>/dev/null | grep -c 'Test #[0-9]' || true)
+          echo "registered tests: ${n:-0}"
+          if [ "${n:-0}" -eq 0 ]; then
+            echo '::error::ctest registered 0 tests, and exits 0 when it has nothing to' \
+                 'run — an empty suite is indistinguishable from a passing one unless' \
+                 'somebody counts. Check BUILD_TESTS and the add_test() calls.'
+            exit 1
+          fi
+          ctest --test-dir build --output-on-failure
 
       - name: Link surface against the recorded baseline
         # What this library binds to in libtoffy, diffed against ci/link-surface.txt.
@@ -332,7 +396,7 @@ jobs:
         # surface is the 15 symbols toffy's consumer baseline records.
         run: |
           set -uo pipefail
-          lib=$(ls "$RUNNER_TEMP/inst"/lib/libtoffy_oatpp.so.* | grep -v '\.so$' | head -1)
+          lib=$(ls "$RUNNER_TEMP/toffy-stage"/lib/libtoffy_oatpp.so.* | grep -v '\.so$' | head -1)
           nm -D --undefined-only "$lib" | awk '$1=="U"{print $2}' \
             | c++filt | grep -E 'toffy::' | sed 's/std::__cxx11::/std::/g' \
             | sort -u > /tmp/surface.txt

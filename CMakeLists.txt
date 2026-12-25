@@ -1,6 +1,15 @@
 cmake_minimum_required (VERSION 3.10)
 
-option(BUILD_TESTS "build tests" OFF)
+# Declared since the copy-paste that brought it here and read by nothing until now
+# (measured: one occurrence in the whole tree, the `option()` itself — the same shape
+# ENABLE_CLIENT had until it was made to decide something).
+#
+# It now decides whether `tests/` is configured, and it defaults **ON** rather than to
+# its old OFF, because OFF was never what happened: `add_subdirectory(tests)` was
+# unconditional, so every build in existence configured and built the test binary.
+# Wiring the option at its recorded default would have silently switched the suite off
+# for everyone who does not pass the flag — which is everybody.
+option(BUILD_TESTS "build and register the test suite" ON)
 option(ENABLE_CLIENT "Enable client code to be built" ON)
 option(LINK_ABSL "explicitely link abseil components" ON)
 
@@ -378,6 +387,41 @@ if(CMAKE_BUILD_TYPE MATCHES Debug)
 endif()
 
 
+# ── P1-15: the installed library has to be able to find its own dependencies ────────
+# Nothing downstream can repair this by setting its own rpath: `DT_RUNPATH` on an
+# executable does not apply to the dependencies of its dependencies, so a consumer that
+# configures cleanly still fails at load, and the only thing left to blame is the
+# consumer.
+#
+# Measured on a project-native build (`cmake -S . -B b` with only prefix arguments, no
+# driver flags — the staged copy could not be used for this because `image/build.sh`
+# injects the very property that was missing):
+#   * `readelf -d` of the installed `libtoffy_oatpp.so.0.1.0`: **zero** RUNPATH entries.
+#   * `ldd` with an empty environment: `not found` for `liboatpp.so`, `liboatpp-test.so`
+#     and `liboatpp-swagger.so` — three of them, while the files sit installed under
+#     `/usr/local/lib/oatpp-1.4.0/`.
+#   * and the part that was not loud at all: `libtoffy.so.2` resolved to
+#     `/usr/local/lib/libtoffy.so.2`, a toffy built by somebody else on this machine,
+#     not the one installed in the same directory. A `find_package(toffy_DIR)` check
+#     passes, `ldd` prints no warning, and the process is running a library that has
+#     nothing to do with the prefix it came from.
+set(TOFFY_OATPP_RPATH "$ORIGIN:$ORIGIN/../lib")
+foreach(_rpath_target oatpp::oatpp oatpp::oatpp-test oatpp::oatpp-swagger)
+    if (TARGET ${_rpath_target})
+        # Derived from the target, never a literal path: the expression resolves to
+        # whatever directory the oatpp actually found lives in, so the same lines are
+        # correct in CI, on the aarch64 target, and against a staging prefix.
+        string(APPEND TOFFY_OATPP_RPATH ":$<TARGET_FILE_DIR:${_rpath_target}>")
+    endif()
+endforeach()
+set(CMAKE_INSTALL_RPATH "${TOFFY_OATPP_RPATH}")
+# Explicitly off. ON would append every link directory to the installed artifact,
+# including the *build-time* prefix of toffy — an absolute path to a directory that
+# survives neither the machine nor the experiment, which is the stale-staging failure
+# this repository has already been bitten by once.
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH OFF)
+message(STATUS "install RPATH: ${TOFFY_OATPP_RPATH}")
+
 add_subdirectory(src)
 
 # The demo binary. `app/` holds exactly one target, `test_oatpp`, and it is the
@@ -398,7 +442,18 @@ else()
     message(STATUS "ENABLE_CLIENT=OFF: not building the test_oatpp demo")
 endif()
 
-add_subdirectory(tests)
+if (BUILD_TESTS)
+    # `enable_testing()` is what makes `add_test()` mean anything. Without it CMake
+    # emits no `CTestTestfile.cmake`, and ctest then prints "No tests were found!!!"
+    # and **exits 0** (measured, ctest 3.28). That last part is why this went unnoticed:
+    # a CI step whose only job is to run the suite was green in this repository for as
+    # long as the suite has existed, because there was nothing to run and zero tests is
+    # not a failure code.
+    enable_testing()
+    add_subdirectory(tests)
+else()
+    message(STATUS "BUILD_TESTS=OFF: not building or registering the test suite")
+endif()
 
 # Installed headers. The BTA adapter controller header is excluded from a BTA-less
 # install: it includes toffy/bta/*.hpp, which such a toffy does not ship, so
