@@ -84,7 +84,10 @@ env:
   #     own CI builds the BTA-off configuration on every push. If the probe path ever
   #     needs to be exercised again, pin a throwaway job to `v2.0.0` rather than
   #     holding the whole workflow at a tag that cannot compile the source.
-  TOFFY_REF: v2.1.0
+  # 2026-12-27: moved to v2.2.0, the first tag carrying the A23 result convention, ConfigReport /
+  # tryLoad*, Controller::frameSnapshot() and the plug-in ABI gate. v2.1.0 would still compile this
+  # source (the pin is a floor), so this is not a fix -- it is the release this library targets.
+  TOFFY_REF: v2.2.0
   # oatpp and oatpp-swagger have no 1.4.0 tag to pin to: upstream's newest is
   # 1.3.1, and `1.4.0` exists only as a string in a header on master. Pinned by
   # SHA and asserted by version string, copied from the recipe that works in
