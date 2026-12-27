@@ -111,6 +111,11 @@ jobs:
     name: stage toffy (pinned)
     runs-on: ubuntu-24.04
     steps:
+      # Needed for the artifact step below, not for the source: `uses: ./.github/actions/...`
+      # resolves against the job's workspace, and this job cloned only toffy. The failure read
+      # "Can't find 'action.yml' ... Did you forget to run actions/checkout before running your
+      # local action?" after everything useful in the job had already succeeded.
+      - uses: actions/checkout@v4
       - name: Install dependencies
         # `liblog4cplus-dev` is toffy's logging backend since P2-17 step C: it
         # looks the library up by pkg-config, so without it the staged toffy dies
