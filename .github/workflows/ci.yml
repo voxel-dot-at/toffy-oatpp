@@ -97,102 +97,6 @@ env:
   OATPP_SWAGGER_SHA: 8cb460b546e84b06939a12897c85a6d863c1c53e
 
 jobs:
-  # --------------------------------------------------------------------------
-  # Stage toffy once for all four cells.
-  # --------------------------------------------------------------------------
-  stage-toffy:
-    # Not `${{ env.TOFFY_REF }}`. The `env` context is not available in a job's
-    # `name` (there: github, needs, strategy, matrix, vars), and a disallowed
-    # context there does not fail a step — it fails the *workflow file*, which
-    # shows up as a run with no jobs at all, named after the file path, concluded
-    # `failure` having executed nothing. Observed: run 41358317729, this
-    # repository's first CI run. The ref is printed by the step below, where
-    # `env` is legal.
-    name: stage toffy (pinned)
-    runs-on: ubuntu-24.04
-    steps:
-      # Needed for the artifact step below, not for the source: `uses: ./.github/actions/...`
-      # resolves against the job's workspace, and this job cloned only toffy. The failure read
-      # "Can't find 'action.yml' ... Did you forget to run actions/checkout before running your
-      # local action?" after everything useful in the job had already succeeded.
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        # `liblog4cplus-dev` is toffy's logging backend since P2-17 step C: it
-        # looks the library up by pkg-config, so without it the staged toffy dies
-        # at `pkg_search_module(LOG4CPLUS REQUIRED)` -- which is what this job's
-        # first run on the v2.1.0 pin did.
-        #
-        # `libboost-all-dev` is gone too, and that is the part that made the
-        # Boost.Log claim testable: `all-dev` depends on `libboost-log-dev`, so as
-        # long as it was here, "neither toffy nor this repo needs Boost.Log" was a
-        # sentence about the source, not about the image. What is installed now is
-        # `libboost-dev` (headers) plus exactly the six components
-        # `find_package(Boost COMPONENTS ...)` names — program_options, system,
-        # filesystem, date_time, serialization, chrono. A Boost.Log that crept back
-        # into either CMakeLists now fails at configure instead of being satisfied
-        # silently by a package nobody asked for.
-        #
-        # Measured against the image this produces: `readelf -d` over
-        # `libtoffy_oatpp.so` lists no boost entry in NEEDED at all (Boost arrives
-        # through `libtoffy`, and --as-needed drops what is not referenced), and
-        # over `libtoffy.so` it lists none since toffy P2-17/P2-18.
-        run: |
-          set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake build-essential pkg-config git \
-            libboost-dev libboost-system-dev libboost-filesystem-dev \
-            libboost-program-options-dev libboost-date-time-dev \
-            libboost-serialization-dev libboost-chrono-dev \
-            liblog4cplus-dev \
-            libopencv-dev libeigen3-dev libflann-dev \
-            libpcl-dev libusb-1.0-0-dev libopenni2-dev
-
-      - name: Clone toffy at ${{ env.TOFFY_REF }}
-        # Full history with tags, always — not --depth 1. toffy's version comes
-        # from `git describe`, a shallow clone has no tags, and the staged tree
-        # then configures as `-128-NOTFOUND`, which becomes its SONAME and its
-        # package config version; the consumer's `find_package(toffy 2.0)` fails
-        # with "not compatible" and the diagnosis points at the consumer. toffy hit
-        # exactly this in its own staging job (P0-2).
-        run: |
-          set -euxo pipefail
-          git clone --branch "${TOFFY_REF}" https://github.com/voxel-dot-at/toffy.git \
-            "$RUNNER_TEMP/toffy"
-          git -C "$RUNNER_TEMP/toffy" describe --tags
-
-      - name: Configure, build, install
-        run: |
-          set -euxo pipefail
-          cmake -S "$RUNNER_TEMP/toffy" -B "$RUNNER_TEMP/toffy-build" \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-          cmake --build "$RUNNER_TEMP/toffy-build" -j "$(nproc)"
-          cmake --install "$RUNNER_TEMP/toffy-build" --prefix "$RUNNER_TEMP/toffy-stage"
-          # Assert the staged prefix is usable rather than finding out in four
-          # cells' worth of downstream errors: the package config must exist and
-          # the version must have parsed. `NOTFOUND` in the file name is the
-          # signature of the shallow-clone failure above.
-          test -d "$RUNNER_TEMP/toffy-stage/lib/cmake/toffy"
-          ls "$RUNNER_TEMP/toffy-stage"/lib/libtoffy.so*
-          if ls "$RUNNER_TEMP/toffy-stage"/lib | grep -q NOTFOUND; then
-            echo '::error::staged toffy has a NOTFOUND version — git_describe found no tag'
-            exit 1
-          fi
-
-      # The artifact API version is host-dependent, and the choice is inline rather than
-      # wrapped: on the self-hosted Forgejo runner @v4 reports `failure` and delivers 0
-      # files while @v3 works, and GitHub has shut @v3 down. Measured in toffy's CI, and
-      # re-measured here when this job failed on exactly that step; putting the same guard
-      # inside a composite action does not work either (its guarded inner steps are not
-      # evaluated the way workflow-level steps are here), so each version appears once,
-      # guarded by a workflow-level `if:` that this instance demonstrably honors.
-      - name: Upload staged toffy
-        uses: ./.github/actions/artifact-upload
-        with:
-          name: toffy-stage
-          path: ${{ runner.temp }}/toffy-stage
-          retention-days: 3
-          if-no-files-found: error
 
   # --------------------------------------------------------------------------
   # The library itself.
@@ -204,7 +108,6 @@ jobs:
   # --------------------------------------------------------------------------
   build:
     name: build (${{ matrix.build_type }}, swagger ${{ matrix.swagger }})
-    needs: stage-toffy
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -222,25 +125,6 @@ jobs:
           # installs `libtoffy_oatpp.so.-128-NOTFOUND…`. Measured, in this
           # repository, on the way to the tag that fixed it (P1-4).
           fetch-depth: 0
-
-      - name: Download staged toffy
-        uses: ./.github/actions/artifact-download
-        with:
-          name: toffy-stage
-          path: ${{ runner.temp }}/toffy-stage
-
-      # Asserted rather than assumed: the actions do not fail when nothing arrives, and the
-      # symptom three steps later is a find_package() error naming a version mismatch — a
-      # packaging story for a file-transfer defect.
-      - name: The staged toffy actually arrived
-        run: |
-          set -uo pipefail
-          d="${RUNNER_TEMP}/toffy-stage"
-          if [ ! -d "$d" ] || [ -z "$(ls -A "$d" 2>/dev/null)" ]; then
-            echo "::error::toffy-stage is empty or missing at $d — look at the upload step in"                  "stage-toffy, not at the configure that is about to fail reading this."
-            exit 1
-          fi
-          ls "$d"/lib/libtoffy.so* | sed 's/^/  /'
 
       - name: Install dependencies
         # Same list as the staging job, for the same reason: no `libboost-all-dev`,
@@ -306,6 +190,13 @@ jobs:
           test -f /usr/local/lib/oatpp-1.4.0/liboatpp-swagger.so \
             || { echo '::error::oatpp-swagger installed no shared library'; exit 1; }
 
+      - name: Stage toffy at ${{ env.TOFFY_REF }}
+        # Built here rather than passed in from a staging job: see ci/stage_toffy.sh for why no
+        # artifact action version survives on both runners.
+        env:
+          TOFFY_REF: ${{ env.TOFFY_REF }}
+        run: ./ci/stage_toffy.sh
+
       - name: Configure
         run: |
           set -uo pipefail
@@ -329,6 +220,7 @@ jobs:
           # these two lines are what a reader needs to know the cell tested what
           # its name claims.
           grep -E 'BTA adapter endpoints|swagger-ui|toffy version' /tmp/configure.log || true
+
 
       - name: Build and install
         run: |
@@ -447,11 +339,3 @@ jobs:
             exit 1
           fi
           echo "link surface unchanged"
-
-      - name: Upload logs on failure
-        if: failure()
-        uses: ./.github/actions/artifact-upload
-        with:
-          name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
-          path: /tmp/*.log
-          if-no-files-found: ignore
