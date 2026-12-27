@@ -57,7 +57,7 @@ class WebAdapter : public toffy::Filter
     // virtual int loadConfig(const boost::property_tree::ptree& pt);
     virtual boost::property_tree::ptree getConfig() const;
 
-    virtual void updateConfig(const boost::property_tree::ptree& pt);
+    virtual int updateConfig(const boost::property_tree::ptree& pt);
 
     virtual bool filter(const toffy::Frame& in, toffy::Frame& out);
 

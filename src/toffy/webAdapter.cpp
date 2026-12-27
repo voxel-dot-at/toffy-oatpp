@@ -65,11 +65,11 @@ boost::property_tree::ptree WebAdapter::getConfig() const
     return pt;
 }
 
-void WebAdapter::updateConfig(const boost::property_tree::ptree& pt)
+int WebAdapter::updateConfig(const boost::property_tree::ptree& pt)
 {
     using namespace boost::property_tree;
 
-    Filter::updateConfig(pt);
+    return Filter::updateConfig(pt);
 }
 
 bool WebAdapter::filter(const Frame& in, Frame& out)
