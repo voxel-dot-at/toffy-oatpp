@@ -1,0 +1,30 @@
+name: Upload artifact
+description: >
+  Picks the artifact action version the runner can actually load. GitHub-hosted runners reject the
+  whole workflow at "Set up job" if the file merely CONTAINS actions/upload-artifact@v3 (deprecation
+  enforcement), while the self-hosted act_runner does not support v4 — so the version cannot be
+  selected by an `if:` on a plain step, because every `uses:` in a job is resolved before any `if:`
+  is evaluated. A composite resolves its nested actions when the step runs, so the branch that does
+  not execute is never fetched.
+inputs:
+  name:              { required: true }
+  path:              { required: true }
+  if-no-files-found: { required: false, default: warn }
+  retention-days:    { required: false, default: '3' }
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      if: github.server_url == 'https://github.com'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+    - uses: actions/upload-artifact@v3
+      if: github.server_url != 'https://github.com'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}

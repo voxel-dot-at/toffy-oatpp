@@ -1,0 +1,21 @@
+name: Download artifact
+description: >
+  Version-selecting download wrapper; see artifact-upload for why the choice cannot live on a plain
+  step. On Forgejo the artifact may also be absent for reasons the actions do not report as a
+  failure, so the caller still asserts that the expected files arrived.
+inputs:
+  name: { required: true }
+  path: { required: true }
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      if: github.server_url == 'https://github.com'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+    - uses: actions/download-artifact@v3
+      if: github.server_url != 'https://github.com'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}

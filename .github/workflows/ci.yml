@@ -182,8 +182,8 @@ jobs:
       # evaluated the way workflow-level steps are here), so each version appears once,
       # guarded by a workflow-level `if:` that this instance demonstrably honors.
       - name: Upload staged toffy
-        uses: actions/upload-artifact@v4
-        with:
+        uses: ./.github/actions/artifact-upload
+          with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
           retention-days: 3
@@ -219,8 +219,8 @@ jobs:
           fetch-depth: 0
 
       - name: Download staged toffy
-        uses: actions/download-artifact@v4
-        with:
+        uses: ./.github/actions/artifact-download
+          with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
 
