@@ -18,7 +18,6 @@
 #
 # Cross-check: toffy records the same surface in its own ci/consumer-link-surface.txt
 # (18 BTA-off / 19 BTA-on). If the two disagree, one of them has drifted.
-
 # `P2-17` adds the last three: `toffy-oatpp` now logs through `toffy::log` instead of
 # Boost.Log, so it binds the record it builds and the root logger it reads. That is
 # new coupling — a web adapter that previously reached toffy only for filters and
@@ -33,6 +32,7 @@
 # three, and that mismatch is a configuration error, not a finding.
 
 toffy::FilterBank::add(std::shared_ptr<toffy::Filter>)
+toffy::FilterBank::getFiltersByType(std::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<toffy::Filter*, std::allocator<toffy::Filter*> >&)
 toffy::FilterFactory::getInstance()
 toffy::FilterFactory::registerCreator(std::basic_string<char, std::char_traits<char>, std::allocator<char> >, toffy::Filter* (*)())
 toffy::Filter::~Filter()
@@ -41,6 +41,7 @@ toffy::Filter::getConfig[abi:cxx11]() const
 toffy::Filter::loadConfig(boost::property_tree::basic_ptree<std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::less<std::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
 toffy::Filter::loadFileConfig(std::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
 toffy::Filter::setState(toffy::filterState)
+toffy::Filter::tryLoadConfig(boost::property_tree::basic_ptree<std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::less<std::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
 toffy::Filter::updateConfig(boost::property_tree::basic_ptree<std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::less<std::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
 toffy::Frame::addData(std::basic_string<char, std::char_traits<char>, std::allocator<char> >, boost::any, toffy::Frame::SlotDataType)
 toffy::Frame::getData(std::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
