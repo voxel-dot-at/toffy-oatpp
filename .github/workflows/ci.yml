@@ -183,7 +183,7 @@ jobs:
       # guarded by a workflow-level `if:` that this instance demonstrably honors.
       - name: Upload staged toffy
         uses: ./.github/actions/artifact-upload
-          with:
+        with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
           retention-days: 3
@@ -220,7 +220,7 @@ jobs:
 
       - name: Download staged toffy
         uses: ./.github/actions/artifact-download
-          with:
+        with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
 
@@ -445,7 +445,7 @@ jobs:
 
       - name: Upload logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/artifact-upload
         with:
           name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
           path: /tmp/*.log
