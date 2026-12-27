@@ -181,18 +181,8 @@ jobs:
       # inside a composite action does not work either (its guarded inner steps are not
       # evaluated the way workflow-level steps are here), so each version appears once,
       # guarded by a workflow-level `if:` that this instance demonstrably honors.
-      - name: Upload staged toffy (v4, GitHub)
-        if: github.server_url == 'https://github.com'
+      - name: Upload staged toffy
         uses: actions/upload-artifact@v4
-        with:
-          name: toffy-stage
-          path: ${{ runner.temp }}/toffy-stage
-          retention-days: 3
-          if-no-files-found: error
-
-      - name: Upload staged toffy (v3, self-hosted Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: actions/upload-artifact@v3
         with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
@@ -228,16 +218,8 @@ jobs:
           # repository, on the way to the tag that fixed it (P1-4).
           fetch-depth: 0
 
-      - name: Download staged toffy (v4, GitHub)
-        if: github.server_url == 'https://github.com'
+      - name: Download staged toffy
         uses: actions/download-artifact@v4
-        with:
-          name: toffy-stage
-          path: ${{ runner.temp }}/toffy-stage
-
-      - name: Download staged toffy (v3, self-hosted Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: actions/download-artifact@v3
         with:
           name: toffy-stage
           path: ${{ runner.temp }}/toffy-stage
@@ -461,17 +443,9 @@ jobs:
           fi
           echo "link surface unchanged"
 
-      - name: Upload logs on failure (v4, GitHub)
-        if: failure() && github.server_url == 'https://github.com'
+      - name: Upload logs on failure
+        if: failure()
         uses: actions/upload-artifact@v4
-        with:
-          name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
-          path: /tmp/*.log
-          if-no-files-found: ignore
-
-      - name: Upload logs on failure (v3, self-hosted Forgejo)
-        if: failure() && github.server_url != 'https://github.com'
-        uses: actions/upload-artifact@v3
         with:
           name: ci-logs-${{ matrix.build_type }}-swagger-${{ matrix.swagger }}
           path: /tmp/*.log
