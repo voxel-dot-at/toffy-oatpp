@@ -472,7 +472,11 @@ install(
     TARGETS ${PROJECT_NAME}
     EXPORT ${targets_export_name} 
     LIBRARY
-        DESTINATION "${INSTALL_LIB_DIR}" COMPONENT library INCLUDES NAMELINK_SKIP
+        # no `INCLUDES` here: CMake then reads the next token as the include-dir
+        # argument and every consumer gets "${_IMPORT_PREFIX}/DESTINATION" in
+        # INTERFACE_INCLUDE_DIRECTORIES — a path that does not exist. The real
+        # INCLUDES DESTINATION is below. (Same bug as toffy's own export.)
+        DESTINATION "${INSTALL_LIB_DIR}" COMPONENT library NAMELINK_SKIP
     ARCHIVE
         DESTINATION lib
     RUNTIME

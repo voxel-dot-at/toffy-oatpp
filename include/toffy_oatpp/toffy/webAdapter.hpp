@@ -25,7 +25,11 @@ class WebAdapterListener
     std::string n;
 
    public:
-    bool runMe;
+    // runMe was declared but never initialized by any ctor and never written
+    // by any code in this repo -- every read of it (WebAdapter::filter) was UB
+    // and listeners silently did nothing or everything depending on the stack.
+    // A listener that was added receives frames unless it clears the flag.
+    bool runMe = true;
 
     WebAdapterListener(const std::string& name) : n(name) {}
 
