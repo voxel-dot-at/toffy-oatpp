@@ -87,7 +87,13 @@ env:
   # 2026-12-27: moved to v2.2.0, the first tag carrying the A23 result convention, ConfigReport /
   # tryLoad*, Controller::frameSnapshot() and the plug-in ABI gate. v2.1.0 would still compile this
   # source (the pin is a floor), so this is not a fix -- it is the release this library targets.
-  TOFFY_REF: v2.2.1
+  # 2026-12-28: v2.2.2 -- log4cplus threading gate (fails at configure instead of as a torn-log
+  # heisenbug) and the LIBRARY install INCLUDES fix. Checked whether that second one is
+  # load-bearing for *this* CI before calling it so: it is not -- the find_package path here reads
+  # toffy_INCLUDE_DIRS, not the imported target's INTERFACE_INCLUDE_DIRECTORIES, which is why this
+  # workflow stayed green through v2.2.1. Recorded so the next reader does not attribute a
+  # packaging fix to a build that never used it.
+  TOFFY_REF: v2.2.2
   # oatpp and oatpp-swagger have no 1.4.0 tag to pin to: upstream's newest is
   # 1.3.1, and `1.4.0` exists only as a string in a header on master. Pinned by
   # SHA and asserted by version string, copied from the recipe that works in
